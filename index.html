@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gee's Planner (2027)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,700;1,700&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f6f8f6;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Prevent iOS auto-zoom on inputs */
+        input, textarea, select { font-size: 16px !important; }
+    </style>
+</head>
+<body class="min-h-screen pb-24 text-slate-800">
+
+    <!-- Vault Login Overlay (Sage Green) -->
+    <div id="vault-overlay" class="fixed inset-0 z-[100] bg-gradient-to-br from-[#5f7a61] to-[#3f5341] flex items-center justify-center p-6 transition-opacity duration-500">
+        <div class="w-full max-w-md text-center bg-white/10 backdrop-blur-md border border-white/20 rounded-3xl p-8 shadow-2xl">
+            <div class="mb-8">
+                <div class="w-20 h-20 bg-white/15 rounded-full flex items-center justify-center mx-auto mb-4 border border-white/25">
+                    <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
+                    </svg>
+                </div>
+                <h1 class="text-3xl font-black text-white italic font-['Playfair_Display']">Gee's Vault</h1>
+                <p class="text-[#dce6dd] text-sm mt-2">Enter your encryption key to unlock 2027</p>
+            </div>
+            <input type="password" id="vault-pass" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Enter Password..." class="w-full bg-white/15 border border-white/25 rounded-2xl px-6 py-4 text-white placeholder-white/50 mb-4 focus:outline-none focus:ring-2 focus:ring-white/50 text-center">
+            <button onclick="unlockVault()" class="w-full bg-white text-[#5f7a61] font-bold py-4 rounded-2xl shadow-2xl active:scale-95 transition-transform">Unlock Planner</button>
+            <p id="vault-error" class="text-rose-200 mt-4 text-sm hidden">Incorrect password. Please try again.</p>
+            <button onclick="resetVault()" class="mt-4 text-xs text-[#dce6dd]/80 hover:text-white underline underline-offset-4 transition-colors">Reset Vault (Start Fresh)</button>
+        </div>
+    </div>
+
+    <!-- Main Content (Hidden until unlocked) -->
+    <div id="main-content" class="hidden opacity-0 transition-opacity duration-700">
+        <!-- Header with Title & Bible Verse Card -->
+        <header class="p-6 pt-8 max-w-5xl mx-auto">
+            <div class="flex justify-between items-start gap-4 mb-5">
+                <div>
+                    <p class="text-[#5f7a61] font-black tracking-widest text-[10px] uppercase">Personal Workspace • 2027</p>
+                    <h1 class="text-4xl font-black text-slate-900 font-['Playfair_Display'] italic mt-0.5">Gee's Planner</h1>
+                    <p class="text-[#5f7a61] font-extrabold text-xs tracking-[0.25em] uppercase mt-1">On God</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="exportBackup()" class="px-3.5 py-2.5 bg-white border border-[#dce6dd] rounded-full text-[#5f7a61] text-xs font-bold shadow-sm active:scale-95 transition-transform flex items-center gap-1.5" title="Export Encrypted Backup">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        <span class="hidden sm:inline">Export</span>
+                    </button>
+                    <label class="px-3.5 py-2.5 bg-white border border-[#dce6dd] rounded-full text-[#5f7a61] text-xs font-bold shadow-sm active:scale-95 transition-transform flex items-center gap-1.5 cursor-pointer" title="Import Encrypted Backup">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                        <span class="hidden sm:inline">Import</span>
+                        <input type="file" accept=".txt,.json,.bak" onchange="importBackup(event)" class="hidden">
+                    </label>
+                    <button onclick="lockVault()" class="p-3 bg-white border border-[#dce6dd] rounded-full text-[#5f7a61] shadow-sm active:scale-95 transition-transform" title="Lock Vault">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Bible Verse Card -->
+            <div class="bg-gradient-to-br from-[#5f7a61] to-[#3f5341] rounded-3xl p-6 text-white shadow-md flex flex-col justify-center relative overflow-hidden">
+                <div class="relative z-10">
+                    <span class="text-[9px] font-black uppercase tracking-[0.28em] text-[#dce6dd]">Daily Word</span>
+                    <p id="header-verse-text" class="mt-2 text-lg md:text-xl font-['Playfair_Display'] italic leading-relaxed">"Trust in the Lord with all your heart and lean not on your own understanding."</p>
+                    <p id="header-verse-ref" class="mt-2 text-[10px] font-black uppercase tracking-widest text-[#dce6dd]/80">Proverbs 3:5</p>
+                </div>
+                <svg class="w-28 h-28 text-white/10 absolute -bottom-6 -right-4 pointer-events-none" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M12 2l2.39 7.36H22l-6.19 4.5 2.36 7.28L12 16.64l-6.17 4.5 2.36-7.28L2 9.36h7.61L12 2z"/>
+                </svg>
+            </div>
+        </header>
+
+        <!-- Navigation Tabs -->
+        <nav class="flex px-6 gap-6 border-b border-[#dce6dd] overflow-x-auto no-scrollbar max-w-5xl mx-auto">
+            <button onclick="switchTab('goals')" id="tab-goals" class="pb-4 text-sm font-bold text-[#5f7a61] border-b-2 border-[#5f7a61] whitespace-nowrap">2027 Goals</button>
+            <button onclick="switchTab('income')" id="tab-income" class="pb-4 text-sm font-bold text-slate-400 border-b-2 border-transparent whitespace-nowrap">Passive Income</button>
+            <button onclick="switchTab('journal')" id="tab-journal" class="pb-4 text-sm font-bold text-slate-400 border-b-2 border-transparent whitespace-nowrap">Daily Journal</button>
+        </nav>
+
+        <!-- Main Workspace -->
+        <main class="p-6 max-w-5xl mx-auto">
+            <!-- 2027 Monthly Goals Section -->
+            <section id="section-goals" class="space-y-4">
+                <!-- Progress Tracker -->
+                <div class="bg-white p-5 rounded-3xl shadow-sm border border-[#e3ebe4] mb-4">
+                    <div class="flex justify-between items-center mb-3">
+                        <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">2027 Progress Tracker</p>
+                        <span id="progress-pct" class="text-xs font-black text-[#5f7a61] bg-[#eef3ef] px-3 py-1 rounded-full">0% Victory</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden mb-4">
+                        <div id="progress-bar" class="h-full bg-gradient-to-r from-[#5f7a61] to-[#8da990] rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 text-center">
+                        <div class="bg-rose-50/70 p-2.5 rounded-2xl">
+                            <p id="stat-not-yet" class="text-lg font-black text-rose-600">0</p>
+                            <p class="text-[10px] font-bold text-rose-400">Not Yet</p>
+                        </div>
+                        <div class="bg-amber-50/70 p-2.5 rounded-2xl">
+                            <p id="stat-ongoing" class="text-lg font-black text-amber-600">0</p>
+                            <p class="text-[10px] font-bold text-amber-500">Ongoing</p>
+                        </div>
+                        <div class="bg-emerald-50/70 p-2.5 rounded-2xl">
+                            <p id="stat-victorious" class="text-lg font-black text-emerald-600">0</p>
+                            <p class="text-[10px] font-bold text-emerald-500">Victorious</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Monthly Collapsible Goals List -->
+                <div id="goals-months-container" class="space-y-4"></div>
+            </section>
+
+            <!-- Passive Income Section -->
+            <section id="section-income" class="hidden space-y-6">
+                <div class="bg-white rounded-3xl shadow-sm border border-[#e3ebe4] overflow-hidden">
+                    <div class="p-5 border-b border-[#e3ebe4] bg-[#eef3ef]/60 flex justify-between items-center">
+                        <div>
+                            <h2 class="text-lg font-black text-[#445946]">Passive Income (2027)</h2>
+                            <p class="text-[10px] font-bold uppercase tracking-widest text-[#5f7a61]">Track monthly provision (KSh)</p>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50/60 text-[10px] font-black uppercase tracking-widest text-slate-400 border-b border-slate-100">
+                                    <th class="p-4">Month</th>
+                                    <th class="p-4 w-40">Amount (KSh)</th>
+                                    <th class="p-4">Source / Notes</th>
+                                </tr>
+                            </thead>
+                            <tbody id="income-body"></tbody>
+                            <tfoot>
+                                <tr class="bg-[#5f7a61] text-white font-black">
+                                    <td class="p-4 text-xs uppercase tracking-widest">Total 2027</td>
+                                    <td id="income-total" class="p-4 text-lg" colspan="2">KSh 0</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Daily Journal Section -->
+            <section id="section-journal" class="hidden space-y-6">
+                <div class="flex justify-between items-center">
+                    <div>
+                        <h2 class="text-xl font-black text-slate-800">Daily Journal</h2>
+                        <p class="text-[10px] font-bold text-[#5f7a61] uppercase tracking-widest mt-0.5">Every entry records exact date & time</p>
+                    </div>
+                    <button onclick="addJournalEntry()" class="bg-[#5f7a61] text-white px-4 py-2.5 rounded-xl text-xs font-bold shadow-lg active:scale-95 transition-transform">+ New Entry</button>
+                </div>
+                <div id="journal-list" class="space-y-4"></div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-[#445946] text-white px-6 py-3 rounded-full text-sm font-bold opacity-0 translate-y-4 transition-all duration-300 pointer-events-none z-50 shadow-xl">
+        Changes Saved
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'gees_planner_2027_data';
+        const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+        let vaultKey = '';
+        let data = { monthlyGoals: {}, passiveIncome: [], journal: [] };
+        let expandedMonths = { 0: true }; // January open by default
+
+        function initDefaultData() {
+            if (!data.monthlyGoals || Object.keys(data.monthlyGoals).length === 0) {
+                data.monthlyGoals = {};
+                months.forEach((_, i) => { data.monthlyGoals[i] = []; });
+            }
+            if (!data.passiveIncome || data.passiveIncome.length === 0) {
+                data.passiveIncome = months.map(m => ({ month: m, amount: 0, source: '' }));
+            }
+            if (!Array.isArray(data.journal)) data.journal = [];
+        }
+
+        function unlockVault() {
+            const pass = document.getElementById('vault-pass').value.trim();
+            if (!pass) return;
+            const stored = localStorage.getItem(STORAGE_KEY);
+            if (stored) {
+                try {
+                    const bytes = CryptoJS.AES.decrypt(stored, pass);
+                    const decrypted = JSON.parse(bytes.toString(CryptoJS.enc.Utf8));
+                    data = decrypted;
+                    vaultKey = pass;
+                    initDefaultData();
+                    proceedToApp();
+                } catch (e) {
+                    document.getElementById('vault-error').classList.remove('hidden');
+                }
+            } else {
+                vaultKey = pass;
+                initDefaultData();
+                saveData();
+                proceedToApp();
+            }
+        }
+
+        function resetVault() {
+            localStorage.removeItem(STORAGE_KEY);
+            vaultKey = '';
+            data = { monthlyGoals: {}, passiveIncome: [], journal: [] };
+            document.getElementById('vault-pass').value = '';
+            document.getElementById('vault-error').classList.add('hidden');
+            showToast('Vault Cleared! Enter a new password.');
+        }
+
+        function proceedToApp() {
+            const overlay = document.getElementById('vault-overlay');
+            overlay.classList.add('opacity-0', 'pointer-events-none');
+            const main = document.getElementById('main-content');
+            main.classList.remove('hidden');
+            setTimeout(() => main.classList.add('opacity-100'), 50);
+            renderGoals();
+            renderIncome();
+            renderJournal();
+        }
+
+        function lockVault() { location.reload(); }
+
+        function saveData() {
+            if (!vaultKey) return;
+            const encrypted = CryptoJS.AES.encrypt(JSON.stringify(data), vaultKey).toString();
+            localStorage.setItem(STORAGE_KEY, encrypted);
+            showToast('Saved to Vault');
+        }
+
+        function exportBackup() {
+            if (!vaultKey) return;
+            const encrypted = CryptoJS.AES.encrypt(JSON.stringify(data), vaultKey).toString();
+            const blob = new Blob([encrypted], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `gees_planner_2027_backup.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Backup Downloaded');
+        }
+
+        function importBackup(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const encryptedContent = e.target.result.trim();
+                    const bytes = CryptoJS.AES.decrypt(encryptedContent, vaultKey);
+                    const decrypted = JSON.parse(bytes.toString(CryptoJS.enc.Utf8));
+                    if (!decrypted || typeof decrypted !== 'object') throw new Error('Invalid backup');
+                    data = decrypted;
+                    initDefaultData();
+                    saveData();
+                    renderGoals();
+                    renderIncome();
+                    renderJournal();
+                    showToast('Backup Imported & Synced!');
+                } catch (err) {
+                    showToast('Import Failed: Wrong password or invalid file');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.classList.remove('opacity-0', 'translate-y-4');
+            setTimeout(() => t.classList.add('opacity-0', 'translate-y-4'), 2000);
+        }
+
+        function switchTab(tab) {
+            ['goals', 'income', 'journal'].forEach(t => {
+                document.getElementById(`section-${t}`).classList.add('hidden');
+                document.getElementById(`tab-${t}`).className = 'pb-4 text-sm font-bold text-slate-400 border-b-2 border-transparent whitespace-nowrap';
+            });
+            document.getElementById(`section-${tab}`).classList.remove('hidden');
+            document.getElementById(`tab-${tab}`).className = 'pb-4 text-sm font-bold text-[#5f7a61] border-b-2 border-[#5f7a61] whitespace-nowrap';
+        }
+
+        // --- Monthly Goals Logic ---
+        function toggleMonth(mIdx) {
+            expandedMonths[mIdx] = !expandedMonths[mIdx];
+            renderGoals();
+        }
+
+        function addGoal(mIdx) {
+            if (!data.monthlyGoals[mIdx]) data.monthlyGoals[mIdx] = [];
+            data.monthlyGoals[mIdx].push({ id: Date.now(), text: '', status: 'Not Yet' });
+            expandedMonths[mIdx] = true;
+            saveData();
+            renderGoals();
+        }
+
+        function updateGoal(mIdx, id, field, value) {
+            const g = (data.monthlyGoals[mIdx] || []).find(item => item.id === id);
+            if (g) {
+                g[field] = value;
+                saveData();
+                if (field === 'status') renderGoals();
+                else updateProgressTracker();
+            }
+        }
+
+        function deleteGoal(mIdx, id) {
+            data.monthlyGoals[mIdx] = (data.monthlyGoals[mIdx] || []).filter(item => item.id !== id);
+            saveData();
+            renderGoals();
+        }
+
+        function updateProgressTracker() {
+            let notYet = 0, ongoing = 0, victorious = 0;
+            months.forEach((_, i) => {
+                (data.monthlyGoals[i] || []).forEach(g => {
+                    if (g.status === 'Victorious') victorious++;
+                    else if (g.status === 'Ongoing') ongoing++;
+                    else notYet++;
+                });
+            });
+            const total = notYet + ongoing + victorious;
+            const pct = total > 0 ? Math.round(((victorious + ongoing * 0.5) / total) * 100) : 0;
+            document.getElementById('stat-not-yet').innerText = notYet;
+            document.getElementById('stat-ongoing').innerText = ongoing;
+            document.getElementById('stat-victorious').innerText = victorious;
+            document.getElementById('progress-pct').innerText = `${pct}% Victory`;
+            document.getElementById('progress-bar').style.width = `${pct}%`;
+        }
+
+        function statusClasses(status) {
+            if (status === 'Victorious') return 'bg-emerald-100 text-emerald-700';
+            if (status === 'Ongoing') return 'bg-amber-100 text-amber-700';
+            return 'bg-rose-100 text-rose-700';
+        }
+
+        function renderGoals() {
+            updateProgressTracker();
+            const container = document.getElementById('goals-months-container');
+            container.innerHTML = months.map((mName, mIdx) => {
+                const list = data.monthlyGoals[mIdx] || [];
+                const isOpen = !!expandedMonths[mIdx];
+                return `
+                    <div class="bg-white rounded-3xl shadow-sm border border-[#e3ebe4] overflow-hidden">
+                        <div onclick="toggleMonth(${mIdx})" class="p-4 px-5 flex justify-between items-center cursor-pointer bg-[#eef3ef]/40 hover:bg-[#eef3ef]/70 transition-colors">
+                            <div class="flex items-center gap-3">
+                                <span class="font-black text-[#445946] text-base">${mName}</span>
+                                <span class="text-[10px] font-bold bg-white text-[#5f7a61] px-2.5 py-0.5 rounded-full border border-[#dce6dd]">${list.length}</span>
+                                <svg class="w-4 h-4 text-[#5f7a61] transition-transform ${isOpen ? 'rotate-180' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
+                            </div>
+                            <button onclick="event.stopPropagation(); addGoal(${mIdx})" class="bg-[#5f7a61] text-white px-3 py-1.5 rounded-xl text-xs font-bold shadow-sm active:scale-95 transition-transform">+ Goal</button>
+                        </div>
+                        <div class="${isOpen ? '' : 'hidden'} p-4 space-y-3 border-t border-[#e3ebe4]/60">
+                            ${list.length === 0 ? `<p class="text-xs text-slate-400 text-center py-2">No goals for ${mName} yet. Tap + Goal to add one.</p>` : list.map(g => `
+                                <div class="flex flex-wrap sm:flex-nowrap gap-3 items-center bg-[#f8faf8] p-3 rounded-2xl border border-[#e3ebe4]/80">
+                                    <select onchange="updateGoal(${mIdx}, ${g.id}, 'status', this.value)" class="px-3 py-2 rounded-xl text-xs font-bold border-0 outline-none ${statusClasses(g.status)}">
+                                        <option value="Not Yet" ${g.status === 'Not Yet' ? 'selected' : ''}>Not Yet</option>
+                                        <option value="Ongoing" ${g.status === 'Ongoing' ? 'selected' : ''}>Ongoing</option>
+                                        <option value="Victorious" ${g.status === 'Victorious' ? 'selected' : ''}>Victorious</option>
+                                    </select>
+                                    <input type="text" value="${(g.text || '').replace(/"/g, '&quot;')}" onchange="updateGoal(${mIdx}, ${g.id}, 'text', this.value)" placeholder="Write your goal..." class="flex-1 min-w-[160px] bg-transparent focus:outline-none font-medium text-slate-700 text-sm">
+                                    <button onclick="deleteGoal(${mIdx}, ${g.id})" class="text-slate-300 hover:text-rose-500 p-1" title="Delete Goal">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                    </button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // --- Passive Income Logic ---
+        function updateIncome(idx, field, value) {
+            if (!data.passiveIncome[idx]) return;
+            data.passiveIncome[idx][field] = field === 'amount' ? (parseFloat(value) || 0) : value;
+            saveData();
+            updateIncomeTotal();
+        }
+
+        function updateIncomeTotal() {
+            const total = data.passiveIncome.reduce((sum, r) => sum + (parseFloat(r.amount) || 0), 0);
+            document.getElementById('income-total').innerText = `KSh ${total.toLocaleString()}`;
+        }
+
+        function renderIncome() {
+            const body = document.getElementById('income-body');
+            body.innerHTML = data.passiveIncome.map((row, i) => `
+                <tr class="border-b border-slate-100">
+                    <td class="p-4 font-bold text-slate-800 text-sm">${row.month}</td>
+                    <td class="p-4">
+                        <input type="number" value="${row.amount || ''}" oninput="updateIncome(${i}, 'amount', this.value)" placeholder="0" class="w-full bg-[#f6f8f6] border border-[#dce6dd] rounded-xl px-3 py-2 font-bold text-[#445946] outline-none focus:ring-2 focus:ring-[#5f7a61]">
+                    </td>
+                    <td class="p-4">
+                        <input type="text" value="${(row.source || '').replace(/"/g, '&quot;')}" onchange="updateIncome(${i}, 'source', this.value)" placeholder="Source or notes..." class="w-full bg-transparent border-b border-transparent focus:border-[#5f7a61] px-1 py-1 text-slate-600 text-sm outline-none">
+                    </td>
+                </tr>
+            `).join('');
+            updateIncomeTotal();
+        }
+
+        // --- Daily Journal Logic ---
+        function formatExactDateTime(dateObj) {
+            return dateObj.toLocaleDateString('en-GB', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric'
+            }) + ' • ' + dateObj.toLocaleTimeString('en-US', {
+                hour: 'numeric',
+                minute: '2-digit'
+            });
+        }
+
+        function addJournalEntry() {
+            data.journal.unshift({
+                id: Date.now(),
+                date: formatExactDateTime(new Date()),
+                content: ''
+            });
+            saveData();
+            renderJournal();
+        }
+
+        function updateJournal(id, content) {
+            const entry = data.journal.find(j => j.id === id);
+            if (entry) {
+                entry.content = content;
+                saveData();
+            }
+        }
+
+        function deleteJournalEntry(id) {
+            data.journal = data.journal.filter(j => j.id !== id);
+            saveData();
+            renderJournal();
+        }
+
+        function renderJournal() {
+            const container = document.getElementById('journal-list');
+            if (!container) return;
+            if (data.journal.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-3xl p-8 text-center border border-[#e3ebe4] shadow-sm">
+                        <p class="text-slate-400 text-sm font-medium">No journal entries yet. Tap <span class="text-[#5f7a61] font-bold">+ New Entry</span> to write your first note with today's exact date.</p>
+                    </div>
+                `;
+                return;
+            }
+            container.innerHTML = data.journal.map(j => `
+                <div class="bg-white p-5 rounded-3xl shadow-sm border border-[#e3ebe4] space-y-2">
+                    <div class="flex justify-between items-center pb-2 border-b border-slate-50">
+                        <span class="text-[11px] font-black text-[#5f7a61] tracking-wide">${j.date}</span>
+                        <button onclick="deleteJournalEntry(${j.id})" class="text-slate-300 hover:text-rose-500 p-1" title="Delete Entry">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </button>
+                    </div>
+                    <textarea oninput="this.style.height = '';this.style.height = this.scrollHeight + 'px'; updateJournal(${j.id}, this.value)"
+                        placeholder="Write your thoughts..."
+                        class="w-full bg-transparent pt-1 focus:outline-none min-h-[120px] resize-none text-slate-700 leading-relaxed">${j.content}</textarea>
+                </div>
+            `).join('');
+        }
+
+        document.getElementById('vault-pass').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') unlockVault();
+        });
+    </script>
+</body>
+</html>
